@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+{% load widget_tweaks %}
+
+{% block content %}
+<style>
+    .profile-header {
+        background: linear-gradient(135deg, rgba(var(--bs-primary-rgb), 0.1), rgba(var(--bs-light-rgb), 0.1));
+        border-radius: 15px; padding: 2rem; margin-bottom: 2rem;
+        border: 1px solid rgba(var(--bs-primary-rgb), 0.2);
+    }
+    .profile-avatar-lg {
+        width: 120px; height: 120px; object-fit: cover;
+        border: 4px solid white; box-shadow: 0 5px 20px rgba(0, 0, 0, 0.15);
+        border-radius: 50%;
+    }
+    .stat-block {
+        background-color: var(--card-bg); padding: 1.5rem; border-radius: 10px;
+        text-align: center; margin-bottom: 1rem; border: 1px solid var(--border-color);
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .stat-block:hover { transform: translateY(-4px); box-shadow: 0 8px 15px rgba(0,0,0,0.07); }
+    .stat-icon { font-size: 2rem; color: var(--primary-color); margin-bottom: 0.5rem; }
+    .stat-value { font-size: 1.8rem; font-weight: bold; }
+    .stat-label { font-size: 0.9rem; color: var(--text-muted); }
+
+    .achievement-list-item { display: flex; align-items: center; padding: 1rem; border-bottom: 1px solid var(--border-color); transition: background-color 0.2s ease; }
+    .achievement-list-item:last-child { border-bottom: none; }
+    .achievement-list-item:hover { background-color: var(--bs-light); }
+    .achievement-icon { font-size: 2rem; margin-right: 1rem; width: 35px; text-align: center; color: #ffc107; } /* Gold */
+    .achievement-details h6 { margin-bottom: 0.1rem; font-weight: bold; }
+    .achievement-details small { color: var(--text-muted); font-size: 0.85rem; }
+
+    .nav-tabs .nav-link { color: var(--text-muted); border-bottom-width: 3px; }
+    .nav-tabs .nav-link.active { color: var(--primary-color); border-color: var(--primary-color); font-weight: bold; }
+    .recent-quiz-item { border-bottom: 1px solid var(--border-color); padding: 0.75rem 0; }
+    .recent-quiz-item:last-child { border-bottom: none; }
+    .recent-quiz-item:hover { background-color: #f8f9fa; }
+    .form-label { font-weight: 500; }
+</style>
+<div class="container py-5">
+    <div class="profile-header d-flex flex-column flex-md-row align-items-center text-center text-md-start">
+            <img src="{{ user_profile.avatar.url }}" alt="{{ user.username }}'s Avatar" class="profile-avatar-lg mb-3 mb-md-0 me-md-4">
+        <div>
+            <h2 class="display-6 fw-bold mb-1">{{ user.first_name }} {{ user.last_name }}</h2>
+            <p class="text-muted fs-5 mb-2">@{{ user.username }}</p>
+            {# This displays the bio from the database. Edit it via the form below #}
+            <p class="text-muted">{{ user_profile.bio|default:"No bio provided."|linebreaksbr }}</p>
+        </div>
+    </div>
+{% comment %} This block checks if the user has an avatar uploaded and displays a link to it {% endcomment %}
+{% if field.name == 'avatar' and user.profile.avatar and user.profile.avatar.url != user.profile.avatar.field.default %}
+    <p class="text-muted small mb-1">Current: <a href="{{ user.profile.avatar.url }}" target="_blank">View</a></p>
+{% endif %}
+    <div class="row">
+        <div class="col-lg-4 mb-4">
+            <div class="stat-block shadow-sm">
+                <div class="stat-icon">📝</div>
+                <div class="stat-value">{{ completed_quizzes_count }}</div>
+                <div class="stat-label">Quizzes Completed</div>
+            </div>
+            <div class="stat-block shadow-sm">
+                 <div class="stat-icon">⭐</div>
+                 <div class="stat-value">{{ total_score|default:0 }}</div>
+                 <div class="stat-label">Total Score (pts)</div>
+            </div>
+            <div class="card shadow-sm">
+                <div class="card-header bg-light"><h5 class="mb-0">🏆 Achievements</h5></div>
+                <div class="card-body p-0">
+                    {% if user_achievements %}
+                        <div class="list-group list-group-flush">
+                            {% for ua in user_achievements %}
+                                <div class="list-group-item achievement-list-item" data-bs-toggle="tooltip" title="{{ ua.achievement.description }}">
+                                    <span class="achievement-icon">{{ ua.achievement.icon|default:"🏅" }}</span>
+                                    <div class="achievement-details">
+                                        <h6>{{ ua.achievement.name }}</h6>
+                                        <small>{{ ua.achievement.description }}</small>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <p class="text-muted small text-center p-3 mb-0">No achievements yet!</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-8">
+            <div class="card shadow-sm">
+                 <div class="card-header">
+                     <ul class="nav nav-tabs card-header-tabs" id="profileTab" role="tablist">
+                         <li class="nav-item" role="presentation">
+                             <button class="nav-link active" id="update-tab" data-bs-toggle="tab" data-bs-target="#update-panel" type="button" role="tab">Update Profile</button>
+                         </li>
+                         <li class="nav-item" role="presentation">
+                             <button class="nav-link" id="activity-tab" data-bs-toggle="tab" data-bs-target="#activity-panel" type="button" role="tab">Recent Activity</button>
+                         </li>
+                     </ul>
+                 </div>
+                 <div class="card-body tab-content p-4" id="profileTabContent">
+                     <div class="tab-pane fade show active" id="update-panel" role="tabpanel">
+                         <form method="POST" enctype="multipart/form-data" novalidate>
+                            {% csrf_token %}
+                            {% if u_form.errors or p_form.errors %}
+                            <div class="alert alert-danger small p-2">Please correct the errors below.</div>
+                            {% endif %}
+                            <ul class="nav nav-pills mb-3 nav-fill" id="updateFormTabs" role="tablist">
+                                <li class="nav-item" role="presentation"><button class="nav-link active" id="account-update-tab" data-bs-toggle="pill" data-bs-target="#account-update" type="button">Account</button></li>
+                                <li class="nav-item" role="presentation"><button class="nav-link" id="personal-update-tab" data-bs-toggle="pill" data-bs-target="#personal-update" type="button">Personal</button></li>
+                            </ul>
+                            <div class="tab-content" id="updateFormTabsContent">
+                                <div class="tab-pane fade show active" id="account-update" role="tabpanel">
+                                    {% for field in u_form %}
+                                    <div class="mb-3">
+                                        <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>
+                                        {% render_field field class+="form-control" placeholder=field.label %}
+                                        {% if field.errors %}<div class="invalid-feedback d-block">{{ field.errors|striptags }}</div>{% endif %}
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                                <div class="tab-pane fade" id="personal-update" role="tabpanel">
+                                     {% for field in p_form %}
+                                    <div class="mb-3">
+                                        <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>
+                                        {% if field.name == 'avatar' and user.profile.avatar and user.profile.avatar.url != user.profile.avatar.field.default %}
+                                            <p class="text-muted small mb-1">Current: <a href="{{ user.profile.avatar.url }}" target="_blank">View</a></p>
+                                        {% endif %}
+                                        {% render_field field class+="form-control" %}
+                                        {% if field.errors %}<div class="invalid-feedback d-block">{{ field.errors|striptags }}</div>{% endif %}
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                            <div class="mt-4"><button class="btn btn-primary btn-lg" type="submit">Save Changes</button></div>
+                        </form>
+                     </div>
+                     <div class="tab-pane fade" id="activity-panel" role="tabpanel">
+                         {% if recent_quizzes %}
+                             <div class="list-group list-group-flush">
+                                {% for quiz in recent_quizzes %}
+                                <div class="list-group-item d-flex justify-content-between align-items-center recent-quiz-item px-0">
+                                    <div>
+                                        <h6 class="mb-0">{{ quiz.subcategory }} <span class="badge bg-secondary fw-normal">{{ quiz.difficulty }}</span></h6>
+                                        <small class="text-muted">{{ quiz.created_at|date:"M d, Y" }}</small>
+                                    </div>
+                                    <div class="text-end">
+                                        <span class="fw-bold {% if quiz.is_passing_score %}text-success{% else %}text-danger{% endif %}">{{ quiz.score }}/{{ quiz.questions.count }}</span>
+                                        <a href="{% url 'quiz_results' quiz.id %}" class="btn btn-sm btn-outline-primary ms-2">View</a>
+                                     </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                         {% else %}
+                             <p class="text-muted text-center mb-0">No completed quizzes yet.</p>
+                         {% endif %}
+                     </div>
+                 </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+    // Initialize Bootstrap Tooltips
+    var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'))
+    var tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) { return new bootstrap.Tooltip(tooltipTriggerEl) })
+
+    // --- FIX 2: Remember Last Active Tab (using local storage or URL hash) ---
+    // Since you are using a redirect, the simplest way is to use a URL hash
+    document.addEventListener('DOMContentLoaded', function() {
+        const updateTabs = document.getElementById('updateFormTabs');
+        const updateTabContent = document.getElementById('updateFormTabsContent');
+        const updatePanelTab = document.getElementById('update-tab');
+
+        // Function to set the active sub-tab (Account/Personal)
+        function setActiveSubTab(tabId) {
+            const tabButton = document.getElementById(tabId + '-tab');
+            if (tabButton) {
+                // Deactivate all first
+                updateTabs.querySelectorAll('.nav-link').forEach(link => link.classList.remove('active'));
+                updateTabContent.querySelectorAll('.tab-pane').forEach(pane => pane.classList.remove('show', 'active'));
+
+                // Activate the desired tab and pane
+                tabButton.classList.add('active');
+                document.getElementById(tabId).classList.add('show', 'active');
+            }
+        }
+        
+        // Listen for sub-tab clicks to update the URL hash
+        updateTabs.addEventListener('click', function(e) {
+            if (e.target.tagName === 'BUTTON') {
+                const targetId = e.target.getAttribute('data-bs-target').substring(1);
+                window.location.hash = targetId; // Set hash (e.g., #personal-update)
+            }
+        });
+
+        // Activate the correct sub-tab on page load
+        if (window.location.hash) {
+            // Check if the current hash refers to one of the two sub-tabs
+            const hashId = window.location.hash.substring(1); // e.g., 'personal-update'
+            if (hashId === 'personal-update' || hashId === 'account-update') {
+                 // 1. Ensure the main 'Update Profile' tab is active
+                 updatePanelTab.click(); 
+                 // 2. Activate the specific sub-tab
+                 setActiveSubTab(hashId);
+            }
+        }
+        
+        // If the form submitted with errors, keep the form tab active
+        {% if u_form.errors or p_form.errors %}
+             updatePanelTab.click();
+             // If there are errors in the personal form, switch to that tab
+             {% if p_form.errors %}
+                 setActiveSubTab('personal-update');
+                 window.location.hash = 'personal-update';
+             {% endif %}
+        {% endif %}
+    });
+</script>
+{% endblock %}

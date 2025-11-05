@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+    .subcategory-card {
+        border-radius: 15px;
+        transition: all 0.3s ease;
+        border: 1px solid var(--border-color);
+        background-color: var(--card-bg);
+    } 
+    .subcategory-card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
+        border-left: 4px solid var(--primary-color);
+    }
+    .subcategory-icon {
+        font-size: 2.5rem; /* Slightly smaller than category icons */
+        margin-bottom: 0.75rem;
+        line-height: 1;
+    }
+    /* Style for the Surprise Me button */
+    .surprise-me-btn {
+        animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+        0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(var(--bs-warning-rgb), 0.7); }
+        70% { transform: scale(1.05); box-shadow: 0 0 0 10px rgba(var(--bs-warning-rgb), 0); }
+        100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(var(--bs-warning-rgb), 0); }
+    }
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-5">
+    <div class="text-start">
+        <h2 class="display-5 fw-bold">{{ category }}</h2>
+        <p class="text-muted fs-5 mb-0">Select a topic to generate your AI-powered quiz.</p>
+    </div>
+    <a href="{% url 'quick_start_quiz' category=category %}" class="btn btn-warning btn-lg surprise-me-btn text-dark fw-bold">
+        <span class="me-2">🎲</span> Surprise Me!
+    </a>
+</div>
+
+<div class="row mt-4">
+    {% for subcategory in subcategories %}
+    <div class="col-md-4 mb-4">
+        <div class="card subcategory-card h-100 text-center">
+            <div class="card-body d-flex flex-column justify-content-center align-items-center p-4">
+                <div class="subcategory-icon">
+                    {% if 'Math' in subcategory %}🧮
+                    {% elif 'Phys' in subcategory %}⚛️
+                    {% elif 'Chem' in subcategory %}🧪
+                    {% elif 'Hist' in subcategory %}📜
+                    {% elif 'Movie' in subcategory or 'TV' in subcategory %}🎬
+                    {% elif 'Music' in subcategory %}🎵
+                    {% elif 'Game' in subcategory %}🎮
+                    {% elif 'Sport' in subcategory or 'cricket' in subcategory %}🏅
+                    {% elif 'Science' in subcategory %}🔬
+                    {% elif 'Geo' in subcategory %}🗺️
+                    {% elif 'Tech' in subcategory %}💻
+                    {% else %}💡
+                    {% endif %}
+                </div>
+                <h4 class="card-title fw-bold">{{ subcategory }}</h4>
+                <button type="button" class="btn btn-primary mt-3 stretched-link" data-bs-toggle="modal" data-bs-target="#settingsModal_{{ forloop.counter }}">Start Quiz</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="settingsModal_{{ forloop.counter }}" tabindex="-1">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title">Quiz Settings: <span class="fw-bold text-primary">{{ subcategory }}</span></h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body text-center">
+              <p class="text-muted">Configure your quiz and start!</p>
+              <form action="{% url 'create_quiz' %}" method="post">
+                {% csrf_token %}
+                <input type="hidden" name="category" value="{{ category }}">
+                <input type="hidden" name="subcategory" value="{{ subcategory }}">
+
+                <div class="mb-3">
+                    <label for="num_questions_{{ forloop.counter }}" class="form-label">Number of Questions:</label>
+                    <select name="num_questions" id="num_questions_{{ forloop.counter }}" class="form-select form-select-lg">
+                        <option value="5">5 Questions (Short)</option>
+                        <option value="10" selected>10 Questions (Standard)</option>
+                        <option value="15">15 Questions (Long)</option>
+                    </select>
+                </div>
+
+                <label class="form-label mt-2">Difficulty:</label>
+                <div class="btn-group w-100" role="group">
+                    <button type="submit" name="difficulty" value="Easy" class="btn btn-success btn-lg">Easy</button>
+                    <button type="submit" name="difficulty" value="Medium" class="btn btn-warning btn-lg">Medium</button>
+                    <button type="submit" name="difficulty" value="Hard" class="btn btn-danger btn-lg">Hard</button>
+                </div>
+              </form>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

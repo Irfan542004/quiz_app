@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard | {{ user.username }}{% endblock %}
+
+{% block content %}
+<style>
+    /* Custom styles */
+    .stat-card {
+        border-radius: 12px; transition: transform 0.2s ease, box-shadow 0.2s ease;
+        border: none; overflow: hidden;
+    }
+    .stat-card:hover { transform: translateY(-5px); box-shadow: 0 10px 20px rgba(0,0,0,0.1); }
+    .stat-card .card-body { position: relative; z-index: 1; }
+    .stat-icon-bg { position: absolute; top: -20px; right: -20px; font-size: 4rem; opacity: 0.15; color: inherit; z-index: 0; transform: rotate(-15deg); }
+    .streak-card { background: linear-gradient(135deg, #ffc107, #ff9800); color: #343a40; }
+    .completed-card { background: linear-gradient(135deg, #198754, #20c997); color: white; }
+    .average-card { background: linear-gradient(135deg, #0dcaf0, #0d6efd); color: white; }
+    .total-card { background-color: #f8f9fa; border: 1px solid #dee2e6; color: #212529; }
+    .nav-pills .nav-link { color: var(--text-muted); border: 1px solid var(--border-color); margin: 0 5px; font-weight: 500; }
+    .nav-pills .nav-link.active { background-color: var(--primary-color); color: white; font-weight: bold; border-color: var(--primary-color); }
+    .progress-label-text { font-size: 0.9rem; font-weight: 500; margin-bottom: 0.25rem; }
+    .progress-wrapper { margin-bottom: 1.5rem; }
+    .progress-bar-percentage { font-weight: bold; font-size: 0.9rem; }
+    .progress { height: 12px; border-radius: 6px; background-color: #e9ecef; }
+    .table thead th { background-color: #f8f9fa; color: #495057; text-transform: uppercase; font-size: 0.85rem; letter-spacing: 0.5px;}
+    .table tbody tr:hover { background-color: #f1f1f1; }
+    /* Class to hide extra history rows */
+    .quiz-history-row.hidden-row { display: none; }
+</style>
+
+<div class="container py-5">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-5 border-bottom pb-3"> {# Added flex-wrap and gap #}
+        <div>
+            <h1 class="display-5 fw-bold text-dark mb-1">Welcome back, <span class="text-primary">{{ user.username }}</span>!</h1>
+            <p class="lead text-muted mb-0">Your quizzing journey summary.</p>
+        </div>
+        <div class="d-flex gap-2"> {# Group buttons #}
+             {% if latest_unfinished_quiz %}
+                <a href="{% url 'take_quiz' latest_unfinished_quiz.id %}" class="btn btn-warning btn-lg text-dark fw-bold shadow-sm">
+                    <i class="bi bi-play-circle me-1"></i> Resume
+                </a>
+            {% endif %}
+            <a href="{% url 'select_category' %}" class="btn btn-success btn-lg shadow-sm">
+                <i class="bi bi-plus-lg me-1"></i> New Quiz
+            </a>
+        </div>
+    </div>
+
+    <div class="row g-4 mb-5">
+        <div class="col-sm-6 col-lg-3">
+            <div class="card stat-card total-card h-100">
+                <div class="card-body">
+                    <div class="stat-icon-bg"><i class="bi bi-layers-fill"></i></div>
+                    <h6 class="text-muted fw-normal mb-3">Total Quizzes</h6>
+                    <p class="display-4 fw-bolder mb-0">{{ total_quizzes|default:"0" }}</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <div class="card stat-card streak-card h-100">
+                <div class="card-body">
+                    <div class="stat-icon-bg"><i class="bi bi-fire"></i></div>
+                    <h6 class="fw-bold mb-3">Daily Streak 🔥</h6>
+                    <p class="display-4 fw-bolder mb-0">{{ streak_count|default:"0" }}</p>
+                    <small class="fw-bold">DAY{% if streak_count != 1 %}S{% endif %}</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <div class="card stat-card completed-card h-100">
+                <div class="card-body">
+                    <div class="stat-icon-bg"><i class="bi bi-check-circle-fill"></i></div>
+                    <h6 class="fw-bold mb-3">Completed</h6>
+                    <p class="display-4 fw-bolder mb-0">{{ completed_quizzes_count|default:"0" }}</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <div class="card stat-card average-card h-100">
+                <div class="card-body">
+                     <div class="stat-icon-bg"><i class="bi bi-graph-up-arrow"></i></div>
+                    <h6 class="fw-bold mb-3">Overall Average</h6>
+                    <p class="display-4 fw-bolder mb-0">{{ average_score_overall|floatformat:1|default:"0" }}<span class="fs-4">%</span></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mb-5">
+        <div class="card-header bg-light d-flex justify-content-between align-items-center">
+             <div>
+                <h3 class="mb-0">Topic Mastery</h3>
+                <p class="text-muted small mb-0">Your average scores across subjects.</p>
+             </div>
+             <ul class="nav nav-pills" id="progressTabs" role="tablist">
+                 <li class="nav-item" role="presentation">
+                     <button class="nav-link active" id="category-tab" data-bs-toggle="tab" data-bs-target="#category-panel" type="button">By Category</button>
+                 </li>
+                 <li class="nav-item" role="presentation">
+                     <button class="nav-link" id="subcategory-tab" data-bs-toggle="tab" data-bs-target="#subcategory-panel" type="button">By Subcategory</button>
+                 </li>
+             </ul>
+        </div>
+        <div class="card-body p-4 tab-content" id="progressTabsContent">
+             <div class="tab-pane fade show active" id="category-panel" role="tabpanel">
+                {% if category_averages %}
+                    {% for category, data in category_averages.items %}
+                    <div class="progress-wrapper">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="progress-label-text">{{ category }} <small class="text-muted">({{ data.count }} quiz{{ data.count|pluralize }})</small></span>
+                            <span class="progress-bar-percentage">{{ data.average|floatformat:1 }}%</span>
+                        </div>
+                        <div class="progress"><div class="progress-bar" role="progressbar" style="width: {{ data.average }}%;" aria-valuenow="{{ data.average }}"></div></div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <p class="text-muted text-center small">Complete quizzes to see category progress.</p>
+                {% endif %}
+             </div>
+             <div class="tab-pane fade" id="subcategory-panel" role="tabpanel">
+                 {% if subcategory_averages %}
+                    {% for subcat_key, data in subcategory_averages.items %}
+                     <div class="progress-wrapper">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="progress-label-text">{{ data.subcategory }} <small class="text-muted">({{ data.category }}, {{ data.count }} quiz{{ data.count|pluralize }})</small></span>
+                            <span class="progress-bar-percentage">{{ data.average|floatformat:1 }}%</span>
+                        </div>
+                        <div class="progress"><div class="progress-bar {% if data.average >= 75 %}bg-success{% elif data.average >= 50 %}bg-warning{% else %}bg-danger{% endif %}" role="progressbar" style="width: {{ data.average }}%;" aria-valuenow="{{ data.average }}"></div></div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                     <p class="text-muted text-center small">Complete quizzes to see subcategory progress.</p>
+                {% endif %}
+             </div>
+        </div>
+    </div>
+
+    <h3 class="mb-4">Quiz History</h3>
+    <div class="card shadow-sm rounded-3 overflow-hidden">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0" id="quizHistoryTable"> {# Add ID #}
+                <thead>
+                    <tr>
+                        <th scope="col" class="py-3 ps-3">Subcategory</th>
+                        <th scope="col" class="py-3">Status</th>
+                        <th scope="col" class="text-center py-3">Score</th>
+                        <th scope="col" class="py-3">Date</th>
+                        <th scope="col" class="text-center py-3 pe-3">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for quiz in quizzes %}
+                    {# Add class and data-attribute for toggling #}
+                    <tr class="quiz-history-row {% if forloop.counter > 5 %}hidden-row{% endif %}" data-row-index="{{ forloop.counter0 }}">
+                        <td class="ps-3"><i class="bi bi-file-text me-2 text-muted"></i>{{ quiz.subcategory }}</td>
+                        <td>
+                            {% if quiz.completed %}
+                                <span class="badge rounded-pill bg-success-subtle text-success-emphasis"><i class="bi bi-check-circle me-1"></i> Completed</span>
+                            {% else %}
+                                <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis"><i class="bi bi-arrow-right-circle me-1"></i> In Progress</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-center fw-bold">{{ quiz.score|default:"-" }}/{{ quiz.questions.count }}</td>
+                        <td>{{ quiz.created_at|date:"M d, Y" }}</td>
+                        <td class="text-center pe-3">
+                            {% if quiz.completed %}
+                                <a href="{% url 'quiz_results' quiz.id %}" class="btn btn-sm btn-outline-primary me-1" title="View Results"><i class="bi bi-eye-fill"></i></a>
+                                <a href="{% url 'retake_quiz' quiz.id %}" class="btn btn-sm btn-outline-info" title="Retake Quiz"><i class="bi bi-arrow-clockwise"></i></a>
+                            {% else %}
+                                <a href="{% url 'take_quiz' quiz.id %}" class="btn btn-sm btn-warning me-1" title="Resume Quiz"><i class="bi bi-play-fill"></i></a>
+                                <a href="{% url 'retake_quiz' quiz.id %}" class="btn btn-sm btn-outline-danger" title="Restart Quiz"><i class="bi bi-x-circle"></i></a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="5" class="text-center text-muted py-4">No quizzes attempted yet. Time to start!</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if quizzes|length > 5 %}
+        <div class="card-footer bg-light text-center py-3">
+            <button class="btn btn-sm btn-outline-secondary" id="showMoreHistory">Show More <i class="bi bi-chevron-down"></i></button>
+            <button class="btn btn-sm btn-outline-secondary d-none" id="showLessHistory">Show Less <i class="bi bi-chevron-up"></i></button>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+{% block extra_scripts %}
+<script>
+    // Initialize Bootstrap Tooltips (if you added them to buttons)
+    // var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'))
+    // var tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) { return new bootstrap.Tooltip(tooltipTriggerEl) })
+
+    // --- Quiz History Toggle Logic ---
+    const showMoreBtn = document.getElementById('showMoreHistory');
+    const showLessBtn = document.getElementById('showLessHistory');
+    const historyTable = document.getElementById('quizHistoryTable');
+
+    if (showMoreBtn && showLessBtn && historyTable) {
+        const hiddenRows = historyTable.querySelectorAll('tbody tr.hidden-row');
+
+        showMoreBtn.addEventListener('click', () => {
+            hiddenRows.forEach(row => row.classList.remove('hidden-row'));
+            showMoreBtn.classList.add('d-none');
+            showLessBtn.classList.remove('d-none');
+        });
+
+        showLessBtn.addEventListener('click', () => {
+            // Re-hide rows beyond the 5th
+            historyTable.querySelectorAll('tbody tr').forEach((row, index) => {
+                if (index >= 5) {
+                    row.classList.add('hidden-row');
+                }
+            });
+            showLessBtn.classList.add('d-none');
+            showMoreBtn.classList.remove('d-none');
+        });
+    }
+</script>
+{% endblock %}
+{% endblock %}

@@ -1,0 +1,97 @@
+{% extends "base.html" %} 
+{% load static %}
+
+{% block title %}Quiz Launchpad | System Boot{% endblock %}
+
+{% block content %}
+{% with difficulty_lower=quiz.difficulty|lower|default:'secondary' %}
+{% if difficulty_lower == 'easy' %}
+    {% with diff_class='success' %}{% endwith %}
+    {% with text_class='text-white' %}{% endwith %}
+{% elif difficulty_lower == 'medium' %}
+    {% with diff_class='warning' %}{% endwith %}
+    {% with text_class='text-dark' %}{% endwith %} 
+{% elif difficulty_lower == 'hard' %}
+    {% with diff_class='danger' %}{% endwith %}
+    {% with text_class='text-white' %}{% endwith %}
+{% else %}
+    {% with diff_class='secondary' %}{% endwith %}
+    {% with text_class='text-white' %}{% endwith %}
+{% endif %}
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-lg-7">
+            
+            <div class="card shadow-2xl border-2 border-info bg-dark text-white rounded-4 overflow-hidden">
+                
+                <div class="card-header bg-black text-center p-4 border-bottom border-primary border-4">
+                    <h1 class="h2 mb-1 fw-bolder text-info text-uppercase">ACCESS GRANTED: Mission Briefing</h1>
+                    <p class="mb-0 fs-6 text-success fw-bold">STATUS: Parameters Locked 🔒</p>
+                </div>
+                
+                <div class="card-body p-4 p-md-5">
+                    
+                    <div class="bg-black p-3 mb-5 rounded-3 border border-success border-2 shadow-sm">
+                        <h5 class="text-center text-success fw-bold mb-2">
+                            <i class="bi bi-calendar-check-fill me-2"></i> Current System Timestamp
+                        </h5>
+                        <p class="text-center mb-0">
+                            <span class="d-block fs-5 fw-bold text-white">{{ current_datetime|date:"l, F j, Y" }}</span>
+                            <span class="d-block fs-6 text-info">Time: {{ current_datetime|time:"P" }} (Local)</span>
+                        </p>
+                    </div>
+
+                    <ul class="list-group list-group-flush border border-secondary rounded-3 mb-5">
+                        
+                        <li class="list-group-item d-flex justify-content-between align-items-center bg-dark text-light py-3">
+                            <span class="fw-bold text-info"><i class="bi bi-book me-2"></i> Subject Area:</span>
+                            <span class="text-white fw-bold">{{ quiz.subcategory }} ({{ quiz.category }})</span>
+                        </li>
+                        
+                        <li class="list-group-item d-flex justify-content-between align-items-center bg-dark text-light py-3">
+                            <span class="fw-bold text-info"><i class="bi bi-cpu-fill me-2"></i> Difficulty Rating:</span>
+                            <span class="text-capitalize badge bg-{{ diff_class }} fs-6 px-3 py-1 shadow-sm {{ text_class }} fw-bolder">
+                                {{ quiz.difficulty|default:'UNKNOWN' }} 
+                            </span>
+                        </li>
+                        
+                        <li class="list-group-item d-flex justify-content-between align-items-center bg-dark text-light py-3">
+                            <span class="fw-bold text-info"><i class="bi bi-list-task me-2"></i> Total Data Packets:</span>
+                            <span class="fs-4 fw-bolder text-success">{{ num_questions }}</span>
+                        </li>
+                        
+                        <li class="list-group-item d-flex justify-content-between align-items-center bg-dark text-light border-top border-secondary py-3">
+                            <span class="fw-bold text-info"><i class="bi bi-hourglass-split me-2"></i> Estimated Duration:</span>
+                            <span class="text-light fw-bold">~ {{ estimated_time_minutes }} min</span>
+                        </li>
+
+                        <li class="list-group-item d-flex justify-content-between align-items-center bg-danger-subtle border-start border-danger border-4 text-danger fw-bolder py-3">
+                            <span class="fs-5"><i class="bi bi-fire me-2"></i> **CRITICAL: HARD LIMIT:**</span>
+                            <span class="fs-3 fw-bolder">{{ actual_time_limit_minutes }} MINS</span>
+                        </li>
+                        
+                    </ul>
+
+                    <h3 class="h6 text-center text-danger mb-4 p-3 border border-danger rounded-3 bg-dark-subtle shadow-sm">
+                        <span class="d-block fw-bold fs-5">🛑 WARNING: TIMER ACTIVATION</span>
+                        Launch sequence executes the **{{ actual_time_limit_minutes }}-minute timer** immediately upon button press.
+                    </h3>
+
+                    <div class="d-grid gap-3">
+                        <a href="{% url 'take_quiz' quiz_id=quiz.id %}" class="btn btn-success btn-lg fw-bold shadow-lg py-3 rounded-pill text-uppercase">
+                            <i class="bi bi-rocket-takeoff-fill me-2"></i> **Execute Launch Protocol**
+                        </a>
+                        
+                        <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary btn-lg py-2 rounded-pill text-uppercase">
+                            <i class="bi bi-arrow-left-circle-fill me-2"></i> Cancel Mission
+                        </a>
+                    </div>
+                    
+                </div>
+            </div>
+            
+        </div>
+    </div>
+</div>
+{% endwith %}
+{% endblock %}

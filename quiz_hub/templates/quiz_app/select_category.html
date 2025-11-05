@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+    .category-card {
+        position: relative; /* Needed for absolute positioning */
+        border: 1px solid var(--border-color);
+        border-radius: 15px;
+        transition: all 0.3s ease;
+        overflow: hidden; /* Hide the subcategory preview initially */
+        background-color: var(--card-bg); /* Use base card background */
+    }
+    .category-card:hover {
+        transform: translateY(-8px);
+        box-shadow: 0 15px 30px rgba(0, 0, 0, 0.1);
+        border-left: 5px solid var(--primary-color); /* Highlight border on hover */
+    }
+    .category-icon {
+        font-size: 3rem;
+        margin-bottom: 1rem;
+        line-height: 1;
+        transition: transform 0.3s ease;
+    }
+    .category-card:hover .category-icon {
+        transform: scale(1.1); /* Slightly enlarge icon on hover */
+    }
+    .subcategory-preview {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        background: rgba(var(--bs-primary-rgb), 0.8); /* Use Bootstrap primary color with transparency */
+        color: white;
+        padding: 10px;
+        transform: translateY(100%); /* Start hidden below the card */
+        transition: transform 0.3s ease;
+        font-size: 0.8rem;
+        text-align: center;
+    }
+    .category-card:hover .subcategory-preview {
+        transform: translateY(0); /* Slide up on hover */
+    }
+    .quick-start-btn {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        font-size: 0.75rem;
+        padding: 0.2rem 0.5rem;
+        opacity: 0; /* Hidden initially */
+        transition: opacity 0.3s ease;
+        z-index: 2; /* Ensure button is clickable above preview */
+    }
+    .category-card:hover .quick-start-btn {
+        opacity: 1; /* Show on hover */
+    }
+</style>
+
+<div class="text-center mb-5">
+    <h2 class="display-5 fw-bold">Choose Your Challenge</h2>
+    <p class="text-muted fs-5">Select a domain or jump straight into a random quiz.</p>
+</div>
+
+<div class="row mt-4">
+    {# Make sure your view passes 'categories_with_subcats' which is a dictionary #}
+    {% for category, subcats in categories_with_subcats.items %}
+    <div class="col-md-4 mb-4">
+        <div class="card category-card h-100 text-center">
+            <a href="{% url 'quick_start_quiz' category=category %}" class="btn btn-sm btn-warning quick-start-btn text-dark fw-bold">⚡ Quick Start</a>
+            
+            <div class="card-body d-flex flex-column justify-content-center align-items-center p-4">
+                <div class="category-icon">
+                    {% if category == 'Academic' %}🎓
+                    {% elif category == 'Entertainment' %}🎬
+                    {% elif category == 'General Knowledge' %}🌍
+                    {% elif category == 'History' %}🏛️
+                    {% else %}🧠
+                    {% endif %}
+                </div>
+                <h4 class="card-title fw-bold">{{ category }}</h4>
+                <p class="card-text text-muted small">Explore quizzes in the {{ category|lower }} domain.</p>
+                <a href="{% url 'select_subcategory' category=category %}" class="btn btn-outline-primary mt-3 stretched-link">View Topics</a>
+            </div>
+            
+            <div class="subcategory-preview">
+                Examples: {{ subcats|slice:":3"|join:", " }}{% if subcats|length > 3 %}...{% endif %}
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

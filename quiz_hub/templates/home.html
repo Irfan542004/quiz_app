@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+    /* Card for the "Quiz of the Day" feature */
+    .daily-quiz-card {
+        background: linear-gradient(135deg, rgba(var(--bs-primary-rgb), 0.1), rgba(var(--bs-light-rgb), 0.1));
+        border: 1px solid rgba(var(--bs-primary-rgb), 0.3);
+        backdrop-filter: blur(5px);
+        transition: all 0.3s ease;
+    }
+    .daily-quiz-card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 10px 20px rgba(0,0,0,0.15);
+    }
+    
+    /* Enhanced interaction for the feature cards */
+    .feature-card {
+        border-color: transparent;
+        transition: all 0.3s ease;
+    }
+    .feature-card:hover {
+        border-color: var(--primary-color);
+        background-color: #fff;
+    }
+    .feature-card .feature-icon {
+        transition: transform 0.3s ease;
+    }
+    .feature-card:hover .feature-icon {
+        transform: scale(1.2);
+    }
+    
+    /* Existing streak card style */
+    .streak-card {
+        background: rgba(255, 165, 0, 0.1);
+        border: 1px solid rgba(255, 165, 0, 0.3);
+    }
+</style>
+
+{% if user.is_authenticated and streak_count > 0 %}
+<div class="card streak-card text-center p-3 mb-5">
+    <div class="d-flex align-items-center justify-content-center">
+        <span class="fs-1 me-3">🔥</span>
+        <div>
+            <h5 class="mb-0 fw-bold">You're on a {{ streak_count }}-Day Streak!</h5>
+            <p class="mb-0 text-muted">Complete a quiz today to keep it going.</p>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<div class="row align-items-center mb-5">
+    <div class="col-lg-7 text-center text-lg-start mb-4 mb-lg-0">
+        <h1 class="display-3 fw-bold">Welcome to the Intelligent Quiz Hub</h1>
+        <p class="lead fs-4 mt-3 text-muted">Your journey to knowledge begins now. Challenge yourself with AI-generated quizzes on any topic you can imagine.</p>
+        <div class="mt-4">
+            <a href="{% url 'select_category' %}" class="btn btn-primary btn-lg me-2">Start a New Quiz</a>
+            <a href="{% url 'leaderboard' %}" class="btn btn-outline-secondary btn-lg">View Leaderboard</a>
+        </div>
+    </div>
+    
+    <div class="col-lg-5">
+        {% if daily_quiz %}
+            <div class="card daily-quiz-card text-center p-4 h-100">
+                <div class="card-body">
+                    <h3 class="card-title fw-bold">☀️ Quiz of the Day</h3>
+                    <p class="text-muted">A new challenge for everyone, every day. Test your knowledge on today's topic!</p>
+                    
+                    <div class="fs-1 my-3">
+                        {% if daily_quiz.category == 'Academic' %}🎓
+                        {% elif daily_quiz.category == 'Entertainment' %}🎬
+                        {% elif daily_quiz.category == 'General Knowledge' %}🌍
+                        {% elif daily_quiz.category == 'History' %}🏛️
+                        {% else %}🧠
+                        {% endif %}
+                    </div>
+                    
+                    <h5 class="mb-3">Today's Topic: {{ daily_quiz.subcategory }}</h5>
+                    
+                    <a href="{% url 'quiz_of_the_day' %}" class="btn btn-warning btn-lg text-dark fw-bold stretched-link">Take the Challenge</a>
+                </div>
+            </div>
+        {% else %}
+            <div class="card daily-quiz-card text-center p-4 h-100">
+                <div class="card-body">
+                    <h3 class="card-title fw-bold">☀️ Quiz of the Day</h3>
+                    <p class="text-muted">No quiz available for today. Please check back tomorrow!</p>
+                    <div class="fs-1 my-3">😢</div>
+                    <button class="btn btn-secondary btn-lg" disabled>Not Available</button>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="row mt-5 justify-content-center">
+    <div class="col-lg-8">
+        <div class="card text-center p-4">
+            <h3 class="mb-3">Learn something New</h3>
+            <p class="text-muted">Enter any topic and our AI will generate a custom quiz for you instantly.</p>
+            <form action="{% url 'create_quiz' %}" method="POST" class="d-flex mt-4">
+                {% csrf_token %}
+                <input type="text" name="subcategory" class="form-control form-control-lg me-2" placeholder="e.g., 'The Roman Empire' or 'Taylor Swift Lyrics'" required>
+                <input type="hidden" name="category" value="Custom">
+                <input type="hidden" name="difficulty" value="Medium">
+                <button type="submit" class="btn btn-success btn-lg">Generate</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-5 text-center">
+    <h2 class="mb-4">Why Choose Quiz Hub?</h2>
+    <div class="col-md-4 mb-3">
+        <div class="card feature-card h-100 p-4">
+            <div class="fs-1 mb-3 feature-icon">🤖</div>
+            <h5 class="fw-bold">AI-Powered Questions</h5>
+            <p class="text-muted">Experience unique quizzes every time, generated by cutting-edge AI.</p>
+        </div>
+    </div>
+    <div class="col-md-4 mb-3">
+        <div class="card feature-card h-100 p-4">
+            <div class="fs-1 mb-3 feature-icon">📈</div>
+            <h5 class="fw-bold">Track Your Progress</h5>
+            <p class="text-muted">Monitor your performance on the dashboard and climb the ranks.</p>
+        </div>
+    </div>
+    <div class="col-md-4 mb-3">
+        <div class="card feature-card h-100 p-4">
+            <div class="fs-1 mb-3 feature-icon">🏆</div>
+            <h5 class="fw-bold">Compete & Conquer</h5>
+            <p class="text-muted">Challenge yourself and compete for the top spot on the global leaderboard.</p>
+        </div>
+    </div>
+</div>
+{% endblock %}

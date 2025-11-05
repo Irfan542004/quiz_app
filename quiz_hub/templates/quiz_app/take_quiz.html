@@ -1,0 +1,403 @@
+{% extends "base.html" %}
+{% load quiz_extras %} {# Ensure your custom tags are loaded #}
+
+{% block content %}
+<style>
+    /* --- Styles for Layout, Palette, Choices etc. --- */
+    .sidebar { position: sticky; top: 80px; }
+    .question-palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 10px; padding: 15px; border-radius: 10px; background-color: var(--card-bg); border: 1px solid var(--border-color); }
+    .palette-btn { width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--border-color); background-color: transparent; color: var(--text-dark); font-weight: bold; transition: all 0.3s ease; cursor: pointer; }
+    .palette-btn.active, .palette-btn.answered, .palette-btn.skipped, .palette-btn.review { color: white; }
+    .palette-btn.active { background-color: var(--primary-color); border-color: var(--primary-color); }
+    .palette-btn.answered { background-color: #198754; border-color: #198754; }
+    .palette-btn.skipped { background-color: #dc3545; border-color: #dc3545; }
+    .palette-btn.review { background-color: #6f42c1; border-color: #6f42c1; }
+    .choice-item .form-check-label { border: 2px solid var(--border-color); cursor: pointer; transition: all 0.2s ease; display: flex; align-items: center; }
+    .choice-item .form-check-input:checked + .form-check-label { background-color: #e7f1ff; border-color: var(--primary-color); }
+    .progress-bar { transition: width 0.5s ease-in-out; }
+    #hintModal .modal-content { background-color: var(--card-bg); color: var(--text-dark); }
+
+    /* --- Styles for Voice Feature --- */
+    .voice-btn { font-size: 1.2rem; vertical-align: middle; }
+    .voice-btn.listening { color: var(--bs-danger); border-color: var(--bs-danger); } /* Style when listening */
+    .listening-indicator { font-style: italic; color: var(--bs-warning); display: none; margin-left: 10px; }
+    .choice-label-prefix { font-weight: bold; margin-right: 10px; min-width: 20px; text-align: center; color: var(--primary-color); }
+</style>
+
+<div class="container py-5">
+    <div class="row">
+        <div class="col-lg-3">
+            <div class="sidebar">
+                <h5 class="mb-3">Questions</h5>
+                <div id="questionPalette" class="question-palette card">
+                    {% for q in quiz.questions.all %}<button class="palette-btn" data-index="{{forloop.counter0}}">{{forloop.counter}}</button>{% endfor %}
+                </div>
+                <div class="d-grid gap-2 mt-4">
+                    <a href="{% url 'dashboard' %}" class="btn btn-outline-danger">Quit Quiz</a>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-9">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h3 class="mb-0">{{ quiz.subcategory }} Quiz</h3>
+                <div id="timer" class="fs-4 fw-bold text-danger">--:--</div>
+            </div>
+            <div class="progress mb-4" style="height: 10px;"><div id="progressBar" class="progress-bar"></div></div>
+            <form id="quizForm" method="post" action="{% url 'take_quiz' quiz.id %}">
+                {% csrf_token %}
+                {% for question in quiz.questions.all %}
+                <div class="card mb-3 question-card" style="display: none;">
+                    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                        <strong>Question {{ forloop.counter }} of {{ quiz.questions.count }}</strong>
+                        <div>
+                            <button type="button" class="btn btn-sm btn-outline-success get-hint-btn me-2" data-question-id="{{ question.id }}" data-bs-toggle="modal" data-bs-target="#hintModal">💡 Hint</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary review-btn" data-question-index="{{ forloop.counter0 }}">Mark for Review</button>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="d-flex align-items-center mb-4">
+                            <p class="card-text fs-5 mb-0 flex-grow-1">{{ question.text }}</p>
+                            <button type="button" class="btn btn-outline-primary ms-3 voice-btn" data-question-index="{{ forloop.counter0 }}" title="Speak Answer (Say A, B, C, or D)">🎤</button>
+                            <span class="listening-indicator" id="listenIndicator_{{ forloop.counter0 }}">Listening...</span>
+                        </div>
+                        {% for choice in question.choices.all %}
+                        <div class="form-check fs-6 mb-3 choice-item">
+                            {# Use the custom int_to_char filter #}
+                            <input class="form-check-input" type="radio" name="question_{{ question.id }}" id="choice_{{ choice.id }}" value="{{ choice.id }}" data-choice-letter="{{ forloop.counter0|int_to_char }}">
+                            <label class="form-check-label w-100 p-3 rounded" for="choice_{{ choice.id }}">
+                                <span class="choice-label-prefix">{{ forloop.counter0|int_to_char }}</span>
+                                {{ choice.text }}
+                            </label>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endfor %}
+                <div class="d-flex justify-content-between mt-4">
+                    <button type="button" id="prevBtn" class="btn btn-secondary btn-lg">Previous</button>
+                    <button type="button" id="nextBtn" class="btn btn-primary btn-lg">Next</button>
+                    <button type="submit" id="submitBtn" class="btn btn-success btn-lg" style="display: none;">Submit Quiz</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="hintModal" tabindex="-1" aria-labelledby="hintModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="hintModalLabel">💡 Here's a Hint!</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body" id="hintModalBody">
+        <p class="text-center"><span class="spinner-border spinner-border-sm" role="status"></span> Generating hint...</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// Helper function for A, B, C, D labels
+function intToChar(i) {
+    // Ensure input is a number and within range 0-3 for A-D
+    const num = parseInt(i);
+    if (!isNaN(num) && num >= 0 && num <= 3) {
+        return String.fromCharCode(65 + num); // 65 is ASCII for 'A'
+    }
+    return ''; // Return empty if invalid index
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    // --- DOM Elements ---
+    const questions = document.querySelectorAll('.question-card');
+    const paletteBtns = document.querySelectorAll('.palette-btn');
+    const nextBtn = document.getElementById('nextBtn');
+    const prevBtn = document.getElementById('prevBtn');
+    const submitBtn = document.getElementById('submitBtn');
+    const quizForm = document.getElementById('quizForm');
+    const progressBar = document.getElementById('progressBar');
+    const timerDisplay = document.querySelector('#timer');
+    const hintModalBody = document.getElementById('hintModalBody');
+    const voiceBtns = document.querySelectorAll('.voice-btn');
+    const reviewBtns = document.querySelectorAll('.review-btn');
+
+    // --- State Variables ---
+    let currentQuestionIndex = 0;
+    const totalQuestions = questions.length;
+    let questionStates = new Array(totalQuestions).fill('unvisited');
+    let timerInterval = null;
+
+    // --- Web Speech API Initialization ---
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null;
+    let isListening = false;
+
+    if (SpeechRecognition) {
+        recognition = new SpeechRecognition();
+        recognition.continuous = false; recognition.lang = 'en-US';
+        recognition.interimResults = false; recognition.maxAlternatives = 1;
+
+        recognition.onresult = function(event) {
+            const transcript = event.results[0][0].transcript.trim().toUpperCase().replace(/[\.\?]/g, '');
+            console.log('Voice heard:', transcript);
+
+            let targetLetter = null;
+            if (transcript === 'A' || transcript === 'ALPHA') targetLetter = 'A';
+            else if (transcript === 'B' || transcript === 'BRAVO') targetLetter = 'B';
+            else if (transcript === 'C' || transcript === 'CHARLIE') targetLetter = 'C';
+            else if (transcript === 'D' || transcript === 'DELTA') targetLetter = 'D';
+
+            if (targetLetter) {
+                const currentQuestionCard = questions[currentQuestionIndex];
+                if (currentQuestionCard) {
+                    const targetRadio = currentQuestionCard.querySelector(`input[data-choice-letter="${targetLetter}"]`);
+                    if (targetRadio) {
+                        if (!targetRadio.checked) {
+                            targetRadio.checked = true;
+                            targetRadio.dispatchEvent(new Event('change'));
+                        }
+                        console.log(`Selected choice ${targetLetter}`);
+                        setTimeout(() => {
+                            if (currentQuestionIndex < totalQuestions - 1) {
+                                showQuestion(currentQuestionIndex + 1);
+                            } else {
+                                console.log("Last question answered via voice.");
+                            }
+                        }, 300);
+                    } else { console.log(`Choice ${targetLetter} radio button not found.`); }
+                }
+            } else {
+                alert(`Sorry, I didn't understand "${transcript}". Please say "A", "B", "C", "D" or Alpha, Bravo, Charlie, Delta.`);
+            }
+        };
+
+        recognition.onerror = function(event) {
+             console.error('Speech recognition error:', event.error, event.message);
+             let errorMsg = `Speech recognition error: ${event.error}.`;
+             if (event.error === 'not-allowed' || event.error === 'service-not-allowed') errorMsg += ' Please ensure microphone access is granted.';
+             else if (event.error === 'no-speech') errorMsg = 'No speech detected. Please try again.';
+             alert(errorMsg);
+        };
+
+        recognition.onend = function() {
+            isListening = false;
+            document.querySelectorAll('.listening-indicator').forEach(ind => ind.style.display = 'none');
+            voiceBtns.forEach(btn => {
+                btn.classList.remove('listening', 'btn-danger');
+                btn.classList.add('btn-outline-primary');
+                btn.disabled = false;
+                btn.innerHTML = '🎤';
+            });
+            console.log('Speech recognition stopped.');
+        };
+    } else {
+        console.warn("Speech Recognition not supported.");
+        voiceBtns.forEach(btn => btn.style.display = 'none');
+    }
+
+    // --- Core UI Functions ---
+    function updatePalette() {
+        paletteBtns.forEach((btn, index) => {
+            btn.className = 'palette-btn'; // Reset
+            const state = questionStates[index];
+            if (state === 'answered') btn.classList.add('answered');
+            else if (state === 'skipped') btn.classList.add('skipped');
+            else if (state === 'review') btn.classList.add('review');
+            if (index === currentQuestionIndex) btn.classList.add('active');
+        });
+    }
+
+    function updateQuestionState(index) {
+        if (index < 0 || index >= totalQuestions || !questions[index]) return;
+        if (questionStates[index] === 'review') return;
+        const isAnswered = questions[index].querySelector('input[type="radio"]:checked');
+        if (isAnswered) { questionStates[index] = 'answered'; }
+        else if (questionStates[index] === 'unvisited') { questionStates[index] = 'skipped'; }
+    }
+
+    function updateButtons() {
+        prevBtn.style.display = (currentQuestionIndex === 0) ? 'none' : 'inline-block';
+        nextBtn.style.display = (currentQuestionIndex === totalQuestions - 1) ? 'none' : 'inline-block';
+        submitBtn.style.display = (currentQuestionIndex === totalQuestions - 1) ? 'inline-block' : 'none';
+    }
+
+    function updateProgress() {
+        const relevantCount = questionStates.filter(s => s === 'answered' || s === 'review').length;
+        const progress = totalQuestions > 0 ? (relevantCount / totalQuestions) * 100 : 0;
+        progressBar.style.width = progress + '%';
+    }
+
+    function showQuestion(index) {
+        if (index < 0 || index >= totalQuestions) return;
+        if (isListening && recognition) {
+             try { recognition.stop(); } catch(e) { console.warn("Could not stop recognition"); }
+             // Manually reset UI as onend might not fire immediately
+             isListening = false;
+             document.querySelectorAll('.listening-indicator').forEach(ind => ind.style.display = 'none');
+             voiceBtns.forEach(btn => { btn.classList.remove('listening', 'btn-danger'); btn.classList.add('btn-outline-primary'); btn.disabled = false; btn.innerHTML = '🎤'; });
+        }
+        updateQuestionState(currentQuestionIndex);
+        currentQuestionIndex = index;
+        questions.forEach((q, i) => q.style.display = (i === index) ? 'block' : 'none');
+        updatePalette();
+        updateButtons();
+        updateProgress();
+    }
+
+    // --- Timer Logic (No Pause) ---
+    function startTimer(duration, display) {
+        if (timerInterval) clearInterval(timerInterval);
+        let timer = duration;
+
+        function tick() {
+            if (timer < 0) return;
+            let minutes = parseInt(timer / 60, 10);
+            let seconds = parseInt(timer % 60, 10);
+            display.textContent = `${minutes < 10 ? "0" : ""}${minutes}:${seconds < 10 ? "0" : ""}${seconds}`;
+            if (--timer < 0) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+                alert("Time's up! Automatically submitting answers.");
+                quizForm.submit();
+            }
+        }
+        tick();
+        timerInterval = setInterval(tick, 1000);
+    }
+
+    // --- Event Listeners ---
+    nextBtn.addEventListener('click', () => showQuestion(currentQuestionIndex + 1));
+    prevBtn.addEventListener('click', () => showQuestion(currentQuestionIndex - 1));
+
+    paletteBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            const index = parseInt(btn.dataset.index);
+            if (!isNaN(index)) showQuestion(index);
+        });
+    });
+
+    reviewBtns.forEach(btn => {
+        btn.addEventListener('click', function() {
+            const index = parseInt(this.dataset.questionIndex);
+            if (isNaN(index) || index < 0 || index >= totalQuestions) return;
+            const isCurrentlyAnswered = questions[index]?.querySelector('input[type="radio"]:checked');
+            let prevState = questionStates[index];
+            if (prevState === 'unvisited') prevState = 'skipped';
+            if (isCurrentlyAnswered && prevState !== 'answered') prevState = 'answered';
+            questionStates[index] = (questionStates[index] === 'review') ? prevState : 'review';
+            updatePalette();
+        });
+    });
+ 
+    document.querySelectorAll('input[type="radio"]').forEach(radio => {
+        radio.addEventListener('change', () => {
+            if (currentQuestionIndex >= 0 && currentQuestionIndex < totalQuestions && questionStates[currentQuestionIndex] !== 'review') {
+                questionStates[currentQuestionIndex] = 'answered';
+            }
+            updatePalette();
+            updateProgress();
+        });
+    });
+
+    submitBtn.addEventListener('click', function(event) {
+        event.preventDefault();
+        updateQuestionState(currentQuestionIndex);
+        const unansweredCount = questionStates.filter(s => s === 'skipped' || s === 'unvisited').length;
+        let confirmationMessage = 'Are you sure you want to submit your quiz?';
+        if (unansweredCount > 0) {
+            confirmationMessage += ` You have ${unansweredCount} unanswered question(s).`;
+        }
+        if (confirm(confirmationMessage)) {
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = null;
+            if (isListening && recognition) { try { recognition.stop(); } catch(e){} } // Stop listening before submit
+            quizForm.submit();
+        }
+    });
+
+    // Hint Button Logic
+    document.querySelectorAll('.get-hint-btn').forEach(button => {
+        button.addEventListener('click', async function() {
+            const questionId = this.dataset.questionId;
+            hintModalBody.innerHTML = '<p class="text-center"><span class="spinner-border spinner-border-sm"></span> Generating hint...</p>';
+            try {
+                // *** IMPORTANT: Construct URL correctly. Use Django's  tag if possible, ***
+                // *** or ensure your URL structure is correct. ***
+                const hintUrl = `/quiz/get-hint/${questionId}/`; // Verify this URL path
+                const response = await fetch(hintUrl);
+                if (!response.ok) throw new Error(`HTTP error ${response.status}`);
+                const data = await response.json();
+                if (data.error) {
+                    hintModalBody.innerHTML = `<p class="text-danger">${data.error}</p>`;
+                } else {
+                    hintModalBody.innerHTML = `<p>${data.hint}</p>`;
+                    this.disabled = true;
+                    this.classList.replace('btn-outline-success', 'btn-secondary');
+                    this.classList.add('disabled');
+                    this.innerHTML = 'Hint Used';
+                }
+            } catch (error) {
+                console.error("Error fetching hint:", error);
+                hintModalBody.innerHTML = `<p class="text-danger">Could not load hint.</p>`;
+            }
+        });
+    });
+
+    // Voice Button Listeners
+    if (recognition) {
+        voiceBtns.forEach(button => {
+            button.addEventListener('click', function() {
+                if (isListening) {
+                    try { recognition.stop(); } catch(e) { console.warn("Could not stop recognition"); }
+                } else {
+                    const questionIndex = parseInt(this.dataset.questionIndex);
+                    if (questionIndex === currentQuestionIndex) {
+                        try {
+                            const indicator = document.getElementById(`listenIndicator_${questionIndex}`);
+                            if (indicator) indicator.style.display = 'inline';
+                            this.classList.replace('btn-outline-primary','btn-danger');
+                            this.classList.add('listening');
+                            this.innerHTML = '⏹️';
+                            voiceBtns.forEach(btn => { if(btn !== this) btn.disabled = true; });
+                            recognition.start();
+                            isListening = true;
+                            console.log('Speech recognition started.');
+                        } catch (err) {
+                            console.error("Error starting recognition:", err);
+                             isListening = false;
+                             const indicator = document.getElementById(`listenIndicator_${questionIndex}`);
+                             if (indicator) indicator.style.display = 'none';
+                             voiceBtns.forEach(btn => { btn.classList.remove('listening', 'btn-danger'); btn.classList.add('btn-outline-primary'); btn.disabled = false; btn.innerHTML = '🎤'; });
+                        }
+                    } else { alert("Please use the mic on the current question."); }
+                }
+            });
+        });
+    }
+
+    // --- Initialization ---
+    // Use value passed from view (if available) or default
+    const secondsPerQuestion = {{ seconds_per_question|default:45 }};
+    const duration = totalQuestions * secondsPerQuestion;
+
+    if (timerDisplay && duration > 0) {
+        startTimer(duration, timerDisplay);
+    } else if (timerDisplay) {
+        timerDisplay.textContent = "00:00";
+    }
+
+    if (totalQuestions > 0) {
+        showQuestion(0); // Show the first question
+    } else {
+        // Gracefully handle quizzes with no questions
+        document.getElementById('quizForm').innerHTML = '<p class="text-center text-muted">This quiz appears to have no questions.</p>';
+        if(timerDisplay) timerDisplay.textContent = "00:00";
+        if(progressBar) { progressBar.style.width = '100%'; progressBar.classList.add('bg-success'); } // Show complete
+        nextBtn.style.display = 'none';
+        prevBtn.style.display = 'none';
+        submitBtn.style.display = 'none'; // Hide submit if no questions
+    }
+});
+</script>
+{% endblock %}
